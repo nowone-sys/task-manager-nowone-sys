@@ -1,116 +1,102 @@
 const express = require('express');
-const { createClient } = require('@supabase/supabase-js');
-const path = require('path');
-
 const app = express();
-app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
 
-// ---- Supabase 初始化（凭据从环境变量读取，Vercel 上在 Environment Variables 配置）----
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
-
-let supabase = null;
-if (SUPABASE_URL && SUPABASE_ANON_KEY) {
-  supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-}
-
-// 统一检查：未配置环境变量时给出明确提示
-function ensureDb(res) {
-  if (!supabase) {
-    res.status(500).json({ error: '数据库未配置：请在环境变量中设置 SUPABASE_URL 和 SUPABASE_ANON_KEY' });
-    return false;
-  }
-  return true;
-}
-
-// ---- 查询任务（支持按优先级筛选，按创建时间倒序）----
-app.get('/api/tasks', async (req, res) => {
-  if (!ensureDb(res)) return;
-  try {
-    let query = supabase
-      .from('tasks')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    const { priority } = req.query;
-    if (priority && priority !== '全部') {
-      query = query.eq('priority', priority);
+// 根路由 - 显示 Hello World 页面
+app.get('/', (req, res) => {
+  const html = `
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hello World - 李少鹏</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Microsoft YaHei', 'PingFang SC', Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #fff;
     }
-
-    const { data, error } = await query;
-    if (error) throw error;
-    res.json(data || []);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ---- 添加任务 ----
-app.post('/api/tasks', async (req, res) => {
-  if (!ensureDb(res)) return;
-  try {
-    const { title, priority } = req.body;
-    if (!title || !title.trim()) {
-      return res.status(400).json({ error: '任务标题不能为空' });
+    .container {
+      text-align: center;
+      padding: 60px 40px;
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+      max-width: 600px;
+      width: 90%;
     }
-    const validPriority = ['高', '中', '低'];
-    const p = validPriority.includes(priority) ? priority : '中';
-
-    const { data, error } = await supabase
-      .from('tasks')
-      .insert({ title: title.trim(), priority: p })
-      .select()
-      .single();
-
-    if (error) throw error;
-    res.json(data);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+    h1 {
+      font-size: 3rem;
+      margin-bottom: 20px;
+text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+    }
+    .message {
+      font-size: 1.5rem;
+      margin-bottom: 30px;
+      line-height: 1.6;
+    }
+    .time-box {
+      background: rgba(0, 0, 0, 0.2);
+      padding: 20px 30px;
+      border-radius: 10px;
+      font-size: 1.2rem;
+      display: inline-block;
+    }
+    .label {
+      font-size: 0.9rem;
+      opacity: 0.8;
+      margin-bottom: 8px;
+      display: block;
+    }
+    .time-value {
+      font-family: 'Consolas', 'Monaco', monospace;
+      font-size: 1.3rem;
+      font-weight: bold;
+    }
+    .footer {
+      margin-top: 30px;
+      font-size: 0.85rem;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>👋 Hello World！</h1>
+    <p class="message">我是 <strong>李少鹏</strong>，<br>我的第一个 AI 开发的网站</p>
+    <div class="time-box">
+      <span class="label">🕐 当前时间（流动中）</span>
+      <span class="time-value" id="clock">加载中...</span>
+    </div>
+    <p class="footer">由 Node.js + Express 构建 · 低代码实践练习一</p>
+  </div>
+  <script>
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function tick() {
+      var d = new Date();
+      var s = d.getFullYear() + '/' + pad(d.getMonth()+1) + '/' + pad(d.getDate())
+            + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+      document.getElementById('clock').textContent = s;
+    }
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
+  `;
+  res.send(html);
 });
 
-// ---- 切换完成状态 ----
-app.patch('/api/tasks/:id', async (req, res) => {
-  if (!ensureDb(res)) return;
-  try {
-    const { completed } = req.body;
-    const { data, error } = await supabase
-      .from('tasks')
-      .update({ completed: !!completed })
-      .eq('id', req.params.id)
-      .select()
-      .single();
-
-    if (error) throw error;
-    res.json(data);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ---- 删除任务 ----
-app.delete('/api/tasks/:id', async (req, res) => {
-  if (!ensureDb(res)) return;
-  try {
-    const { error } = await supabase
-      .from('tasks')
-      .delete()
-      .eq('id', req.params.id);
-
-    if (error) throw error;
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Vercel Serverless 兼容：导出 app，仅在直接运行时监听端口
+// 监听端口（Vercel 兼容）
 const PORT = process.env.PORT || 3000;
-if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`服务器已启动：http://localhost:${PORT}`);
-  });
-}
+app.listen(PORT, () => {
+  console.log(`服务器已启动：http://localhost:${PORT}`);
+});
 
 module.exports = app;
